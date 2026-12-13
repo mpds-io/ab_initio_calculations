@@ -15,7 +15,7 @@ from mpds_aiida.abacus_forces import read_scf_log, restore_force_order, scf_has_
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / "phonon_summary_2026_10_23_14_37_18"
-PHASES = {
+MPDS_PHASES = {
     "GaP": 137598,
     "InSb": 137602,
     "LaAlO3": 137606,
@@ -135,7 +135,7 @@ if __name__ == "__main__":
             "unmarked_cm1": [],
             "n_entries": r.get("mpds_n_entries") or 0,
         }
-    for formula, parent_pk in PHASES.items():
+    for formula, parent_pk in MPDS_PHASES.items():
         parent = load_node(parent_pk)
         wc = next(
             c for c in parent.called if "phonopy.abacus" in (c.process_type or "")

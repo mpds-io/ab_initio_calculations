@@ -1,7 +1,8 @@
 #!/bin/bash
 # =============================================================================
 # setup_compute_node.sh — provision a bare Debian 12/13 node as an ab-initio
-# compute node: OpenMPI + FLEUR + Pcrystal + ABACUS (built against ELPA).
+# compute node: OpenMPI + FLEUR + ABACUS (built against ELPA).
+# Deploy licensed CRYSTAL binaries separately from the scheduler host.
 #
 # Run ON the node, as root:
 #     scp scripts/provision/setup_compute_node.sh root@NODE:/root/
@@ -28,7 +29,6 @@ ELPA_VERSION=2025.06.002       # ABACUS requires >= 2021.05.001
 ABACUS_VERSION=v3.11.0-beta11  # pin; see README for how to move it
 FLEUR_TARBALL=https://tilde.pro/fleur.tar.gz
 FLEUR_DIR=fleur-MaX-R6.2
-PCRYSTAL_URL=https://tilde.pro/temp_6789953006/Pcrystal
 
 PREFIX=/usr/local
 SRC=/root/src
@@ -45,7 +45,7 @@ LOG=/var/log/node-setup.log
 SSH_PORT=22
 
 # ------------------------------- plumbing ------------------------------------
-ALL_STAGES=(packages firewall tuning openmpi fleur pcrystal scalapack elpa abacus verify)
+ALL_STAGES=(packages firewall tuning openmpi fleur scalapack elpa abacus verify)
 
 log() { printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$*"; }
 have() { command -v "$1" >/dev/null 2>&1; }
@@ -222,19 +222,6 @@ stage_fleur() {
         log "note: inpgen not found in the FLEUR build tree"
 }
 
-stage_pcrystal() {
-    mkdir -p "$ENGINES/pcrystal"
-    fetch "$PCRYSTAL_URL" "$ENGINES/pcrystal/Pcrystal"
-    chmod 0755 "$ENGINES/pcrystal/Pcrystal"
-    # Confirm the prebuilt binary's MPI dependency is actually satisfied —
-    # this is the whole reason OpenMPI is built from source into /usr/local.
-    if ldd "$ENGINES/pcrystal/Pcrystal" | grep -q 'not found'; then
-        ldd "$ENGINES/pcrystal/Pcrystal" | grep 'not found'
-        echo "ERROR: Pcrystal has unresolved shared libraries" >&2
-        return 1
-    fi
-}
-
 stage_scalapack() {
     # From source against the /usr/local OpenMPI. Debian's
     # libscalapack-openmpi-dev would drag in a *second* MPI implementation
@@ -335,14 +322,14 @@ stage_verify() {
     log "--- elpa ---"
     PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" pkg-config --modversion elpa_openmp
 
-    # Every engine binary must have all of its shared libraries resolved.
+    # Every locally built engine binary must have its shared libraries resolved.
     # Note on the shape of this loop: the earlier
     #   ldd x | grep -c 'not found' | grep -qx 0 || { ldd x | grep 'not found'; }
     # was wrong twice over — pipefail made the clean case look like a failure,
     # and the group after `||` is the final command of the ||-list, so errexit
     # is *not* suppressed inside it and the no-match grep killed the script.
     # Capturing into a variable sidesteps both.
-    for b in "$ENGINES/fleur/fleur_MPI" "$ENGINES/pcrystal/Pcrystal" "$PREFIX/bin/abacus"; do
+    for b in "$ENGINES/fleur/fleur_MPI" "$PREFIX/bin/abacus"; do
         log "--- $(basename "$b") ---"
         if [[ ! -x $b ]]; then
             log "MISSING: $b"

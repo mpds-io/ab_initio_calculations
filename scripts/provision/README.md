@@ -73,7 +73,6 @@ Stages, in order:
 | `tuning`    | `ldconfig` path, `nofile`/`memlock` limits, runtime env |
 | `openmpi`   | OpenMPI 4.1.8 from source into `/usr/local` |
 | `fleur`     | FLEUR MaX-R6.2 → `~/data/engines/fleur/fleur_MPI` |
-| `pcrystal`  | prebuilt `Pcrystal` → `~/data/engines/pcrystal/` |
 | `scalapack` | ScaLAPACK 2.2.2 from source |
 | `elpa`      | ELPA 2025.06.002 from source, AVX2 + OpenMP |
 | `abacus`    | ABACUS with ELPA/ScaLAPACK/LibXC → `/usr/local/bin/abacus` |
@@ -181,6 +180,22 @@ With the live `/etc/yascheduler/yascheduler.conf` that means:
 `fleur_wrapper.sh` hardcodes `/data/engines/fleur/fleur_MPI`, and the
 `pproperties` spawn passes `-mca orte_tmpdir_base /data/tmp`, so `/data/tmp`
 has to exist too.
+
+## Deploying licensed CRYSTAL executables
+
+Obtain `Pcrystal` and `Pproperties` through the team's approved private
+distribution channel. On the scheduler host, stage them as
+`$LOCAL_ENGINES/pcrystal/Pcrystal` and
+`$LOCAL_ENGINES/pproperties/Pproperties`. Set `LOCAL_ENGINES` to the scheduler's
+local engine directory when running `setup_yascheduler_engines.sh`. Keep the
+artifacts and download links out of Git.
+
+Use yascheduler's configured file staging for automatically rented nodes.
+The deployment script is available for authorized existing nodes and copies
+the staged binaries over SSH. It checks all required artifacts before
+contacting a node and checks the shared libraries on the destination.
+`setup_compute_node.sh` builds the open-source components and verifies their
+linkage before licensed executables are staged.
 
 ## Why step 1 cannot be used on these nodes
 

@@ -103,14 +103,25 @@ prepare_node() {
     ok "$REMOTE_ENGINES, $REMOTE_TASKS, $REMOTE_DATA/tmp ready; ScaLAPACK soname shim in place"
 }
 
+check_local_engine_files() {
+    local engine=$1 files=$2 f src
+    for f in $files; do
+        src="$LOCAL_ENGINES/$engine/$f"
+        if [[ ! -f $src || ! -r $src || ! -s $src ]]; then
+            bad "Missing, unreadable, or empty local engine file: $src"
+            return 1
+        fi
+    done
+}
+
 deploy_engine() {
     local engine=$1 files=$2 f src
-    ssh "${SSH_OPTS[@]}" "root@$HOST" "mkdir -p $REMOTE_ENGINES/$engine"
+    ssh "${SSH_OPTS[@]}" "root@$HOST" "mkdir -p $REMOTE_ENGINES/$engine" || return 1
     for f in $files; do
         src="$LOCAL_ENGINES/$engine/$f"
         [[ -f $src ]] || { bad "missing local engine file $src"; return 1; }
         # -p mirrors asyncssh's sftp.put(..., preserve=True)
-        scp -p -q "${SSH_OPTS[@]}" "$src" "root@$HOST:$REMOTE_ENGINES/$engine/$f"
+        scp -p -q "${SSH_OPTS[@]}" "$src" "root@$HOST:$REMOTE_ENGINES/$engine/$f" || return 1
         log "deployed $engine/$f ($(stat -c%s "$src") bytes)"
     done
     ssh "${SSH_OPTS[@]}" "root@$HOST" "chmod 0755 $REMOTE_ENGINES/$engine/*"
@@ -123,7 +134,12 @@ verify_node() {
     out=$(ssh "${SSH_OPTS[@]}" "root@$HOST" "
         fail=0
         for b in $REMOTE_ENGINES/fleur/fleur_MPI $REMOTE_ENGINES/pcrystal/Pcrystal $REMOTE_ENGINES/pproperties/Pproperties; do
-            miss=\$(ldd \$b 2>/dev/null | grep 'not found' || true)
+            if [ ! -x \"\$b\" ] || ! deps=\$(ldd \"\$b\" 2>&1); then
+                echo \"MISSING OR NOT LOADABLE: \$b\"
+                fail=1
+                continue
+            fi
+            miss=\$(printf '%s\n' \"\$deps\" | grep 'not found' || true)
             if [ -n \"\$miss\" ]; then echo \"UNRESOLVED \$b: \$miss\"; fail=1; fi
         done
         # every engine must end up on the same MPI
@@ -136,6 +152,11 @@ verify_node() {
     printf '%s\n' "$out" | sed 's/^/  /'
     return "$vrc"
 }
+
+# Check all artifacts before authorizing a key or modifying any node.
+check_local_engine_files fleur "$ENGINE_FLEUR_FILES"
+check_local_engine_files pcrystal "$ENGINE_PCRYSTAL_FILES"
+check_local_engine_files pproperties "$ENGINE_PPROPERTIES_FILES"
 
 rc=0
 for HOST in "$@"; do
